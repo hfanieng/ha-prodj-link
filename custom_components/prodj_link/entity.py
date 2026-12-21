@@ -29,7 +29,7 @@ def subscribe(hass, entry, add, factory):
                 identifiers={(DOMAIN, key)}, name=f"Pioneer DJ {model}",
                 manufacturer="Pioneer DJ", model=model,
             )
-            entities = devices[key] = list(factory(key, info))
+            entities = devices[key] = list(factory(key, info, model == "XDJ-XZ"))
             add(entities)
 
         for key, entities in devices.items():

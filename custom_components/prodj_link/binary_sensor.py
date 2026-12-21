@@ -7,9 +7,9 @@ from .entity import subscribe
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    def sensors(key, info):
+    def sensors(key, info, is_xz):
         yield LinkSensor(key, info, None)
-        if info["model"] == "XDJ-XZ":
+        if is_xz:
             for n in (1, 2):
                 yield LinkSensor(key, info, n)
 

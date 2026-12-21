@@ -6,8 +6,8 @@ from .entity import subscribe
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
-    def sensors(key, info):
-        if info["model"] == "XDJ-XZ":
+    def sensors(key, info, is_xz):
+        if is_xz:
             for n in (1, 2):
                 yield DeckSensor(key, info, n)
             yield DeckSensor(key, info, None)

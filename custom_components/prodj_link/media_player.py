@@ -19,8 +19,8 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    def players(key, info):
-        for n in ((1, 2) if info["model"] == "XDJ-XZ" else (None,)):
+    def players(key, info, is_xz):
+        for n in ((1, 2) if is_xz else (None,)):
             yield ProDjDeck(key, n, info)
 
     subscribe(hass, entry, async_add_entities, players)
