@@ -14,3 +14,12 @@ For hardware reports, include the model, firmware, observed behavior and
 whether a virtual player was active. Distinguish live observations from
 simulated data. Use synthetic examples in public reports and tests.
 Keep packet captures, network identifiers, credentials and track history private.
+
+With Home Assistant Core installed, the suite also runs an isolated player
+test with synthetic packets. To exercise the real UDP listener instead,
+stop any local monitor and play both decks on the same trusted network.
+The following test samples for 24 seconds and checks port cleanup on unload.
+
+```sh
+PRODJ_LINK_LIVE=1 python3 -m unittest discover -s tests -p test_media_player.py -v
+```

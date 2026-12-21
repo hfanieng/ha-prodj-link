@@ -3,12 +3,46 @@
 [![HACS Validation](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hacs.yml/badge.svg)](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hacs.yml)
 [![Hassfest](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hassfest.yml/badge.svg)](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hassfest.yml)
 
-The goal is to show two DJ decks as read-only media players in Home Assistant.
-The planned receiver will listen directly for Pro DJ Link broadcasts on the
-local network, without MQTT, a Java bridge or a separate service.
+Monitor two read-only DJ decks in Home Assistant. One passive Python
+receiver listens for Pro DJ Link broadcasts on your local network.
+No MQTT broker, Java bridge or additional Python packages are needed.
 
-> **Development status** — This build lets you add and remove a configuration
-> entry. It does not open network sockets or create entities yet.
+## Media players
+
+The integration creates **Pro DJ Link Deck 1** and **Pro DJ Link Deck 2**.
+Both players sample the same receiver once per second and publish changes only.
+
+| State | Meaning |
+| --- | --- |
+| `playing` | A beat arrived within the last three seconds. This is inferred activity. |
+| `unknown` | The deck is present but no recent beat was observed. |
+| `unavailable` | No announcement has arrived within seven seconds. |
+
+While beats are active, each player exposes `bpm` (effective tempo),
+`original_bpm`, `pitch_percent` and `beat_within_bar` (1–4). The beat is a
+snapshot, not a timing trigger. These attributes clear when beats expire.
+The players offer no transport controls or track metadata.
+
+## Run the passive monitor
+
+Use Python 3.10+ on a trusted network in the same broadcast domain as the
+players. UDP ports 50000 and 50001 must be free. From the repository root run
+
+```sh
+python3 scripts/monitor.py --seconds 65
+```
+
+The monitor listens on all IPv4 interfaces. It sends no packets and saves
+no captures. Each second it displays the latest sample for each deck,
+including original BPM, pitch, effective BPM and beat within the bar.
+The counters include only accepted announcements and beats for players
+1 and 2. Mixer ID 33 is ignored.
+
+Beats are accepted only after an announcement from the same IP and player
+number. Use one DJ setup per network. The first sender keeps its player
+number until its announcements expire. After three seconds of beat silence
+the monitor clears the tempo and beat. After seven seconds without an
+announcement the deck disappears. These are local timeout choices.
 
 ## What we observed on the XDJ-XZ
 
@@ -28,16 +62,19 @@ or playback position. Other hardware remains untested.
 See the [protocol notes](https://djl-analysis.deepsymmetry.org/djl-analysis/beats.html)
 for the relationship between track BPM, pitch and effective tempo.
 
-## Try the setup flow
+## Test in Home Assistant
 
-Use a development instance of Home Assistant with HACS installed.
+Stop the standalone monitor on the same host first. Use a development
+instance on a trusted network. The listener accepts unauthenticated UDP
+broadcasts on all IPv4 interfaces. For local changes, use the manual
+installation below. HACS downloads only files published on GitHub.
 
 1. In HACS, open **Custom repositories** from the menu.
 2. Add `https://github.com/hfanieng/ha-prodj-link` as an **Integration**.
 3. Download **Pro DJ Link** and restart Home Assistant.
 4. Open **Settings → Devices & services → Add integration** and select
-   **Pro DJ Link**. Confirm the development notice.
-5. Verify that one entry appears. You can remove it from the same page.
+   **Pro DJ Link**. Confirm the network settings.
+5. Check both entities under **Developer tools → States** while tracks play.
 
 For a manual test, copy `custom_components/prodj_link` into the
 `custom_components` directory of your Home Assistant configuration,

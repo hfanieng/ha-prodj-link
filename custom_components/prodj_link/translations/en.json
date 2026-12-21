@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up Pro DJ Link",
-        "description": "This development build only creates a configuration entry. It does not listen for packets or create media players yet."
+        "description": "Listen for two read-only decks on UDP ports 50000 and 50001 on all IPv4 interfaces. Use a trusted network."
       }
     },
     "abort": {

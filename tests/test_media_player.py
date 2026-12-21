@@ -1,0 +1,103 @@
+"""Exercise the actual HA config flow, entities and UDP lifecycle in a temporary instance."""
+
+import asyncio
+from contextlib import nullcontext
+from importlib.util import find_spec
+from pathlib import Path
+import shutil
+import os
+import socket
+import tempfile
+from time import monotonic
+import unittest
+from unittest.mock import patch
+
+from test_receiver import announcement, beat
+
+
+@unittest.skipUnless(find_spec("homeassistant"), "Requires Home Assistant Core")
+class PlayerTests(unittest.TestCase):
+    def test_local_home_assistant(self):
+        asyncio.run(self._run())
+
+    async def _run(self):
+        from homeassistant import bootstrap, loader
+        from homeassistant.config_entries import SOURCE_USER
+        from homeassistant.core import HomeAssistant
+
+        with tempfile.TemporaryDirectory() as path:
+            shutil.copytree("custom_components", Path(path) / "custom_components")
+            hass = HomeAssistant(path)
+            loader.async_setup(hass)
+            hass.config.skip_pip = True
+            try:
+                config = {
+                    "homeassistant": {
+                        "time_zone": "UTC", "latitude": 0, "longitude": 0,
+                        "elevation": 0, "unit_system": "metric",
+                    },
+                    "http": {"server_host": ["127.0.0.1"]},
+                }
+                self.assertIsNotNone(await bootstrap.async_from_config_dict(config, hass))
+                await self._exercise(hass, SOURCE_USER)
+            finally:
+                await hass.async_stop(force=True)
+
+    async def _exercise(self, hass, source):
+        from custom_components.prodj_link.receiver import (
+            ANNOUNCE_PORT, BEAT_PORT, Receiver,
+        )
+
+        live = os.environ.get("PRODJ_LINK_LIVE") == "1"
+        listener = nullcontext() if live else patch(
+            "custom_components.prodj_link.listen", return_value=nullcontext(Receiver())
+        )
+        with listener:
+            result = await hass.config_entries.flow.async_init(
+                "prodj_link", context={"source": source}, data={}
+            )
+            await hass.async_block_till_done()
+        entry = result["result"]
+        ids = [f"media_player.pro_dj_link_deck_{n}" for n in (1, 2)]
+        self.assertCountEqual(hass.states.async_entity_ids("media_player"), ids)
+        receiver = entry.runtime_data
+
+        def states():
+            return [hass.states.get(key).state for key in ids]
+
+        async def expect_states(expected):
+            for _ in range(50):
+                if states() == expected:
+                    return
+                await asyncio.sleep(0.1)
+            self.assertEqual(states(), expected)
+
+        if live:
+            for _ in range(12):
+                await asyncio.sleep(2)
+                print(receiver.announcements, receiver.beats, states(),
+                      [dict(hass.states.get(key).attributes) for key in ids], flush=True)
+            self.assertEqual(states(), ["playing", "playing"])
+        else:
+            self.assertEqual(states(), ["unavailable", "unavailable"])
+            now = monotonic()
+            for number in (1, 2, 33):
+                receiver.receive(ANNOUNCE_PORT, announcement(number), "A", now)
+            receiver.receive(BEAT_PORT, beat(1), "A", now)
+            await expect_states(["playing", "unknown"])
+            attrs = hass.states.get(ids[0]).attributes
+            self.assertEqual(attrs["bpm"], 126.63)
+            self.assertEqual(attrs["original_bpm"], 126)
+            self.assertEqual(attrs["pitch_percent"], 0.5)
+            self.assertEqual(attrs["beat_within_bar"], 2)
+            self.assertEqual(attrs["supported_features"], 0)
+            receiver.decks[2].announced -= 8
+            await expect_states(["unknown", "unavailable"])
+            self.assertNotIn("bpm", hass.states.get(ids[0]).attributes)
+
+        self.assertTrue(await hass.config_entries.async_unload(entry.entry_id))
+        await asyncio.sleep(0)
+        if live:
+            for port in (ANNOUNCE_PORT, BEAT_PORT):
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                    probe.bind(("0.0.0.0", port))
