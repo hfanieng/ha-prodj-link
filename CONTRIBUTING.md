@@ -17,8 +17,9 @@ Keep packet captures, network identifiers, credentials and track history private
 
 With Home Assistant Core installed, the suite also runs an isolated player
 test with synthetic packets. To exercise the real UDP listener instead,
-stop any local monitor and play both decks on the same trusted network.
-The following test samples for 24 seconds and checks port cleanup on unload.
+stop any local monitor and connect the XDJ-XZ to the same trusted network.
+The test checks connectivity and both channel flags, verifies BPM for any
+playing deck and checks port cleanup on unload.
 
 ```sh
 PRODJ_LINK_LIVE=1 python3 -m unittest discover -s tests -p test_media_player.py -v

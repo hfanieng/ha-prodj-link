@@ -3,9 +3,36 @@
 [![HACS Validation](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hacs.yml/badge.svg)](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hacs.yml)
 [![Hassfest](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hassfest.yml/badge.svg)](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hassfest.yml)
 
-Monitor two read-only DJ decks in Home Assistant. One Python
+Monitor read-only DJ decks in Home Assistant. One Python
 receiver listens for Pro DJ Link broadcasts on your local network.
 No MQTT broker, Java bridge or additional Python packages are needed.
+
+## Discovery and sensors
+
+Devices appear after their first supported announcement. One listener
+shares a one-second snapshot across media players and sensors. No network
+scan is required. One XDJ-XZ is supported per entry. Its two players and
+mixer announce different MACs from the same address. They belong together.
+In passive mode the first XZ wins until it times out. In active mode only
+the configured XZ is accepted.
+
+| XDJ-XZ entity | Source |
+| --- | --- |
+| Deck 1 and 2 BPM | Effective tempo from recent beats, unknown after three seconds of silence |
+| Deck 1 and 2 on air | Mixer channel flags, unknown after three seconds without a report |
+| Master deck | Local deck 1 or 2 when exactly one reports tempo master in active mode, otherwise unknown |
+| Connection | At least one deck announced within seven seconds of the last sample |
+
+On air describes the mixer channel. It can be on while the deck is idle.
+Passive testing on firmware 1.25 confirmed both channel flags, connectivity
+and Deck 1 tempo. The master flag has only been tested with synthetic status
+packets. See the [player status layout](https://djl-analysis.deepsymmetry.org/djl-analysis/vcdj.html).
+
+Experimental CDJ discovery accepts CDJ- announcements in free player slots
+1–6. Each distinct advertised MAC gets a player and a connection sensor.
+Track lookup stays exclusive to the XZ. Two same-model CDJs, timeouts and
+reassignment were tested with synthetic packets only. Use unique player
+numbers across the network. Standalone mixers are not supported.
 
 ## Media players
 
@@ -63,7 +90,7 @@ The monitor listens on all IPv4 interfaces. It sends no packets and saves
 no captures. Each second it displays the latest sample for each deck,
 including original BPM, pitch, effective BPM and beat within the bar.
 The counters include only accepted announcements and beats for players
-1 and 2. Mixer ID 33 is ignored.
+in supported slots. Mixer ID 33 contributes channel flags on the XZ.
 
 Beats are accepted only after an announcement from the same IP and player
 number. Use one DJ setup per network. The first sender keeps its player
@@ -101,7 +128,7 @@ installation below. HACS downloads only files published on GitHub.
 3. Download **Pro DJ Link** and restart Home Assistant.
 4. Open **Settings → Devices & services → Add integration** and select
    **Pro DJ Link**. Choose passive mode or enter the controller address.
-5. Check both entities under **Developer tools → States** while tracks play.
+5. Check the discovered entities under **Developer tools → States** while tracks play.
 
 For a manual test, copy `custom_components/prodj_link` into the
 `custom_components` directory of your Home Assistant configuration,

@@ -41,7 +41,7 @@ async def announce(receiver: Receiver, local, mac):
     while True:
         now = monotonic()
         receiver.expire(now)
-        if len(receiver.decks) != 2:
+        if not receiver.has_controller():
             receiver.player = None
         elif receiver.player is None:
             receiver.player = next(

@@ -39,6 +39,14 @@ class Deck:
     status_at: float = 0
     source: tuple[int, int, int, int] | None = None
     metadata: dict | None = None
+    mac: str = ""
+    on_air: bool | None = None
+    air_at: float = 0
+    master: bool | None = None
+
+    @property
+    def bpm(self) -> float | None:
+        return round(self.beat.effective_bpm, 2) if self.beat else None
 
     def set_source(self, source):
         if self.source != source:
@@ -47,10 +55,11 @@ class Deck:
 
 
 class Receiver:
-    """Track only announced players 1 and 2, ignoring the mixer."""
+    """Track one XDJ-XZ and independent CDJs in distinct player slots."""
 
     def __init__(self) -> None:
         self.decks: dict[int, Deck] = {}
+        self.controller: str | None = None
         self.announcements = 0
         self.beats = 0
         self.occupied: dict[int, float] = {}
@@ -64,10 +73,21 @@ class Receiver:
             if now - deck.announced >= DEVICE_TIMEOUT:
                 del self.decks[number]
                 continue
-            if deck.source and now - deck.status_at >= STATUS_TIMEOUT:
+            if now - deck.air_at >= STATUS_TIMEOUT:
+                deck.on_air = None
+            if now - deck.status_at >= STATUS_TIMEOUT:
+                deck.master = None
                 deck.set_source(None)
             if deck.beat and now - deck.beat.received >= BEAT_TIMEOUT:
                 deck.beat = None
+
+        if not any(d.name == "XDJ-XZ" for d in self.decks.values()):
+            self.controller = None
+
+    def has_controller(self) -> bool:
+        return self.controller == self.target and all(
+            n in self.decks and self.decks[n].name == "XDJ-XZ" for n in (1, 2)
+        )
 
     def receive(self, port: int, data: bytes, host: str, now: float) -> None:
         if not data.startswith(MAGIC):
@@ -81,15 +101,23 @@ class Receiver:
                     self.player = None
                     for active in self.decks.values():
                         active.set_source(None)
-            if number not in (1, 2):
-                return
+                        active.master = None
             name = data[12:32].split(b"\0", 1)[0].decode("ascii", "replace").strip()
-            if self.target and (host != self.target or name != "XDJ-XZ"):
+            mac = data[38:44].hex()
+            if name == "XDJ-XZ":
+                if number not in (1, 2) or host != (self.target or self.controller or host):
+                    return
+            elif not (name.startswith("CDJ-") and name.isascii() and name.isprintable()
+                      and 1 <= number <= 6 and mac != "000000000000"):
                 return
             deck = self.decks.get(number)
             if deck is None:
-                self.decks[number] = Deck(host, name, now)
-            elif deck.host == host:
+                if name == "XDJ-XZ":
+                    self.controller = host
+                elif any(d.mac == mac for d in self.decks.values()):
+                    return
+                self.decks[number] = Deck(host, name, now, mac=mac)
+            elif (deck.host, deck.name, deck.mac) == (host, name, mac):
                 deck.announced = now
             else:
                 return
@@ -98,12 +126,24 @@ class Receiver:
             if len(data) < 48 or data[10] != 10:
                 return
             deck = self.decks.get(data[33])
-            if not deck or deck.host != host:
+            if not deck or deck.host != host or deck.name != "XDJ-XZ":
                 return
             source = (*data[40:43], int.from_bytes(data[44:48], "big"))
-            valid = source[0] in self.decks and source[2] == 1 and source[3] != 0
+            origin = self.decks.get(source[0])
+            valid = (origin and origin.host == host and origin.name == "XDJ-XZ"
+                     and source[2] == 1 and source[3] != 0)
+            flags = data[0x89] if len(data) > 0x89 else 0
+            deck.master = bool(flags & 0x20) if flags else None
             deck.status_at = now
             deck.set_source(source if valid else None)
+        elif (port == BEAT_PORT and len(data) == 45 and data[10] == 3
+              and data[33] == 33 and host == self.controller):
+            for number in (1, 2):
+                deck = self.decks.get(number)
+                channel = data[35 + number]
+                if deck and deck.name == "XDJ-XZ" and channel in (0, 1):
+                    deck.on_air = bool(channel)
+                    deck.air_at = now
         elif port == BEAT_PORT and len(data) == 96 and data[10] == 0x28:
             deck = self.decks.get(data[95])
             if not deck or deck.host != host:

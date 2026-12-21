@@ -1,8 +1,5 @@
 """Read-only Pro DJ Link decks."""
 
-from datetime import datetime, timedelta
-from time import monotonic
-
 from homeassistant.components.media_player import (
     MediaPlayerEntity,
     MediaPlayerState,
@@ -12,9 +9,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.event import async_track_time_interval
 
-from .const import DOMAIN
+from .entity import subscribe
 from .receiver import Deck
 
 
@@ -23,25 +19,11 @@ async def async_setup_entry(
     entry: ConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Sample both decks together, even when all packets stop."""
-    receiver = entry.runtime_data
-    # Both logical decks belong to one controller, even before its first packet.
-    controller = DeviceInfo(
-        identifiers={(DOMAIN, entry.entry_id)},
-        name="Pioneer DJ XDJ-XZ",
-        manufacturer="Pioneer DJ",
-        model="XDJ-XZ",
-    )
-    players = {n: ProDjDeck(entry.entry_id, n, controller) for n in (1, 2)}
-    async_add_entities(players.values())
+    def players(key, info):
+        for n in ((1, 2) if info["model"] == "XDJ-XZ" else (None,)):
+            yield ProDjDeck(key, n, info)
 
-    @callback
-    def refresh(_now: datetime) -> None:
-        receiver.expire(monotonic())
-        for number, player in players.items():
-            player.update_deck(receiver.decks.get(number))
-
-    entry.async_on_unload(async_track_time_interval(hass, refresh, timedelta(seconds=1)))
+    subscribe(hass, entry, async_add_entities, players)
 
 
 class ProDjDeck(MediaPlayerEntity):
@@ -52,21 +34,23 @@ class ProDjDeck(MediaPlayerEntity):
     _attr_available = False
     _attr_media_content_type = MediaType.MUSIC
 
-    def __init__(self, entry_id: str, number: int, controller: DeviceInfo) -> None:
+    def __init__(self, entry_id: str, number: int | None, controller: DeviceInfo) -> None:
         self._attr_device_info = controller
-        self._attr_unique_id = f"{entry_id}_deck_{number}"
-        self._attr_name = f"Deck {number}"
+        self.number = number
+        self._attr_unique_id = f"{entry_id}_deck_{number}" if number else entry_id
+        self._attr_name = f"Deck {number}" if number else None
         self._attr_extra_state_attributes = {}
         self._metadata = None
 
     @callback
-    def update_deck(self, deck: Deck | None) -> None:
+    def refresh(self, decks: dict[int, Deck]) -> None:
         """Publish only changes visible to Home Assistant."""
+        deck = decks.get(self.number) if self.number else next(iter(decks.values()), None)
         beat = deck.beat if deck else None
         attrs = {}
         if beat:
             attrs = {
-                "bpm": round(beat.effective_bpm, 2),
+                "bpm": deck.bpm,
                 "original_bpm": beat.bpm,
                 "pitch_percent": round(beat.pitch_percent, 2),
                 "beat_within_bar": beat.within_bar,

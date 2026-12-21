@@ -19,7 +19,7 @@ async def probe(host):
             reader = group.create_task(resolve(receiver, local))
             for _ in range(20):
                 await asyncio.sleep(1)
-                if len(receiver.decks) == 2 and all(d.metadata for d in receiver.decks.values()):
+                if receiver.has_controller() and all(receiver.decks[n].metadata for n in (1, 2)):
                     break
             sender.cancel()
             reader.cancel()

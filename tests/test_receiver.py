@@ -16,6 +16,21 @@ def announcement(number):
     return bytes(data)
 
 
+def cdj(number, device):
+    packet = bytearray(announcement(number))
+    packet[12:20] = b"CDJ-3000"
+    packet[38:44] = bytes([2, 0, 0, 0, 0, device])
+    return bytes(packet)
+
+
+def air(left, right):
+    packet = bytearray(45)
+    packet[:11] = b"Qspt1WmJOL\x03"
+    packet[33] = 33
+    packet[36:38] = bytes([left, right])
+    return bytes(packet)
+
+
 def beat(number, bpm=12600, speed=0x10147A, within_bar=2):
     data = bytearray(96)
     data[:11] = b"Qspt1WmJOL\x28"
@@ -69,3 +84,27 @@ class ReceiverTests(unittest.TestCase):
         self.receiver.receive(ANNOUNCE_PORT, announcement(1), "B", 9)
         self.assertEqual(self.receiver.decks[1].host, "B")
         self.assertIsNone(self.receiver.decks[1].beat)
+
+    def test_controller_isolation_and_air_timeout(self):
+        r = self.receiver
+        r.receive(BEAT_PORT, air(1, 0), "B", 1)
+        self.assertIsNone(r.decks[1].on_air)
+        r.receive(BEAT_PORT, air(1, 0), "A", 1)
+        self.assertIs(r.decks[1].on_air, True)
+        self.assertIs(r.decks[2].on_air, False)
+        r.expire(4)
+        self.assertIsNone(r.decks[1].on_air)
+        self.assertIsNone(r.decks[2].on_air)
+
+    def test_cdj_conflicts_and_reassignment(self):
+        r = self.receiver
+        r.target = "A"
+        r.receive(ANNOUNCE_PORT, cdj(3, 1), "B", 1)
+        r.receive(ANNOUNCE_PORT, cdj(4, 1), "B", 2)
+        r.receive(ANNOUNCE_PORT, cdj(3, 2), "C", 2)
+        self.assertTrue(r.has_controller())
+        self.assertEqual(r.decks[3].host, "B")
+        self.assertNotIn(4, r.decks)
+        r.receive(ANNOUNCE_PORT, cdj(4, 1), "D", 9)
+        self.assertEqual(list(r.decks), [4])
+        self.assertFalse(r.has_controller())

@@ -1,16 +1,20 @@
 """Pro DJ Link integration for Home Assistant."""
 
 from contextlib import AsyncExitStack
+from datetime import timedelta
+from time import monotonic
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers.event import async_track_time_interval
 
+from .entity import publish
 from .metadata import announce, interface, resolve
 from .receiver import listen
 
-PLATFORMS = [Platform.MEDIA_PLAYER]
+PLATFORMS = [Platform.MEDIA_PLAYER, Platform.SENSOR, Platform.BINARY_SENSOR]
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -31,6 +35,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         entry.async_create_background_task(hass, resolve(receiver, local), "prodj metadata")
     entry.async_on_unload(stack.aclose)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    @callback
+    def refresh(_now):
+        receiver.expire(monotonic())
+        publish(hass, entry)
+
+    entry.async_on_unload(async_track_time_interval(hass, refresh, timedelta(seconds=1)))
+    refresh(None)
     return True
 
 
