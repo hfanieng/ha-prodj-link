@@ -9,7 +9,14 @@ No MQTT broker, Java bridge or additional Python packages are needed.
 
 ## Media players
 
-The integration creates **Pro DJ Link Deck 1** and **Pro DJ Link Deck 2**.
+Home Assistant groups **Deck 1** and **Deck 2** under one physical
+**Pioneer DJ XDJ-XZ** device. This version assumes one XDJ-XZ per setup.
+The configuration entry identifies the controller independently of its IP.
+A fresh setup uses these default entity IDs when available.
+
+- `media_player.pioneer_dj_xdj_xz_deck_1`
+- `media_player.pioneer_dj_xdj_xz_deck_2`
+
 Both players sample the same receiver once per second and publish changes only.
 
 | State | Meaning |

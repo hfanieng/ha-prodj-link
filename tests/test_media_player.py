@@ -44,6 +44,8 @@ class PlayerTests(unittest.TestCase):
                 await hass.async_stop(force=True)
 
     async def _exercise(self, hass, source):
+        from homeassistant.helpers import device_registry as dr, entity_registry as er
+
         from custom_components.prodj_link.receiver import (
             ANNOUNCE_PORT, BEAT_PORT, Receiver,
         )
@@ -58,8 +60,17 @@ class PlayerTests(unittest.TestCase):
             )
             await hass.async_block_till_done()
         entry = result["result"]
-        ids = [f"media_player.pro_dj_link_deck_{n}" for n in (1, 2)]
+        ids = [f"media_player.pioneer_dj_xdj_xz_deck_{n}" for n in (1, 2)]
         self.assertCountEqual(hass.states.async_entity_ids("media_player"), ids)
+        (controller,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+        self.assertIsNone(controller.entry_type)
+        self.assertEqual(controller.manufacturer, "Pioneer DJ")
+        self.assertEqual(controller.model, "XDJ-XZ")
+        registry = er.async_get(hass)
+        for number, entity_id in enumerate(ids, 1):
+            entity = registry.async_get(entity_id)
+            self.assertEqual(entity.unique_id, f"{entry.entry_id}_deck_{number}")
+            self.assertEqual(entity.device_id, controller.id)
         receiver = entry.runtime_data
 
         def states():

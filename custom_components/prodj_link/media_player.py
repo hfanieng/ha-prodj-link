@@ -10,9 +10,11 @@ from homeassistant.components.media_player import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.event import async_track_time_interval
 
+from .const import DOMAIN
 from .receiver import Deck
 
 
@@ -23,7 +25,14 @@ async def async_setup_entry(
 ) -> None:
     """Sample both decks together, even when all packets stop."""
     receiver = entry.runtime_data
-    players = {n: ProDjDeck(entry.entry_id, n) for n in (1, 2)}
+    # Both logical decks belong to one controller, even before its first packet.
+    controller = DeviceInfo(
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="Pioneer DJ XDJ-XZ",
+        manufacturer="Pioneer DJ",
+        model="XDJ-XZ",
+    )
+    players = {n: ProDjDeck(entry.entry_id, n, controller) for n in (1, 2)}
     async_add_entities(players.values())
 
     @callback
@@ -38,13 +47,15 @@ async def async_setup_entry(
 class ProDjDeck(MediaPlayerEntity):
     """Infer activity from recent beats without claiming a pause or stop."""
 
+    _attr_has_entity_name = True
     _attr_should_poll = False
     _attr_available = False
     _attr_media_content_type = MediaType.MUSIC
 
-    def __init__(self, entry_id: str, number: int) -> None:
+    def __init__(self, entry_id: str, number: int, controller: DeviceInfo) -> None:
+        self._attr_device_info = controller
         self._attr_unique_id = f"{entry_id}_deck_{number}"
-        self._attr_name = f"Pro DJ Link Deck {number}"
+        self._attr_name = f"Deck {number}"
         self._attr_extra_state_attributes = {}
 
     @callback
