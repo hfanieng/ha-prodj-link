@@ -1,0 +1,14 @@
+{
+  "domain": "prodj_link",
+  "name": "Pro DJ Link",
+  "categories": ["media_entertainment"],
+  "codeowners": ["@hfanieng"],
+  "config_flow": true,
+  "documentation": "https://github.com/hfanieng/ha-prodj-link#readme",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/hfanieng/ha-prodj-link/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.1.0-dev.1"
+}

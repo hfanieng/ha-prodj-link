@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Pro DJ Link",
+        "description": "This development build only creates a configuration entry. It does not listen for packets or create media players yet."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Pro DJ Link is already configured."
+    }
+  }
+}
