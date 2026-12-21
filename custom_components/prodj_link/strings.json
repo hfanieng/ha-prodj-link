@@ -3,11 +3,25 @@
     "step": {
       "user": {
         "title": "Set up Pro DJ Link",
-        "description": "Listen for both decks of one Pioneer DJ XDJ-XZ on UDP ports 50000 and 50001 on all IPv4 interfaces. Use a trusted network."
+        "description": "Leave blank for passive beats only. Enter the local XDJ-XZ address to join as player 3 or 4 and read track metadata. Use a trusted network with a free player number.",
+        "data": {
+          "host": "XDJ-XZ IPv4 address (optional)"
+        }
+      },
+      "reconfigure": {
+        "title": "Configure Pro DJ Link",
+        "description": "Leave blank for passive beats only. Enter the local XDJ-XZ address to join as player 3 or 4 and read track metadata. Use a trusted network with a free player number.",
+        "data": {
+          "host": "XDJ-XZ IPv4 address (optional)"
+        }
       }
     },
     "abort": {
-      "single_instance_allowed": "Pro DJ Link is already configured."
+      "single_instance_allowed": "Pro DJ Link is already configured.",
+      "reconfigure_successful": "Pro DJ Link settings updated."
+    },
+    "error": {
+      "invalid_host": "Enter a valid controller IPv4 address."
     }
   }
 }

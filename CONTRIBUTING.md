@@ -23,3 +23,12 @@ The following test samples for 24 seconds and checks port cleanup on unload.
 ```sh
 PRODJ_LINK_LIVE=1 python3 -m unittest discover -s tests -p test_media_player.py -v
 ```
+
+For the active metadata test, load two rekordbox tracks with nonempty title,
+artist, album and duration. Replace the example address below. This test
+starts a temporary Home Assistant instance, checks the four native attributes
+on both decks and verifies UDP cleanup. It does not require playback.
+
+```sh
+PRODJ_LINK_HOST=192.0.2.10 python3 -m unittest discover -s tests -p test_media_player.py -v
+```

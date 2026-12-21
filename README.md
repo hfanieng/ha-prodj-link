@@ -3,7 +3,7 @@
 [![HACS Validation](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hacs.yml/badge.svg)](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hacs.yml)
 [![Hassfest](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hassfest.yml/badge.svg)](https://github.com/hfanieng/ha-prodj-link/actions/workflows/hassfest.yml)
 
-Monitor two read-only DJ decks in Home Assistant. One passive Python
+Monitor two read-only DJ decks in Home Assistant. One Python
 receiver listens for Pro DJ Link broadcasts on your local network.
 No MQTT broker, Java bridge or additional Python packages are needed.
 
@@ -28,7 +28,27 @@ Both players sample the same receiver once per second and publish changes only.
 While beats are active, each player exposes `bpm` (effective tempo),
 `original_bpm`, `pitch_percent` and `beat_within_bar` (1–4). The beat is a
 snapshot, not a timing trigger. These attributes clear when beats expire.
-The players offer no transport controls or track metadata.
+The players offer no transport controls.
+
+## Optional track metadata
+
+Leave the controller address blank to keep passive mode. Existing entries
+remain passive until you choose **Reconfigure** and enter the XDJ-XZ's
+local IPv4 address. Clear the address to return to passive mode.
+
+With metadata enabled, each deck can report `media_title`, `media_artist`,
+`media_album_name` and `media_duration` (seconds) for a loaded rekordbox
+track, even without beats. Missing fields are omitted. Changing or unloading
+a track clears its metadata, as does losing status for three seconds.
+
+Use a trusted local network. The receiver waits six seconds for announcements
+and needs both XDJ-XZ decks at the selected address. It uses player number
+3 or 4 if available, sends unicast keep-alives, listens on UDP 50002 and
+queries the controller's database over TCP (12523 and the advertised port).
+Number selection relies on observed announcements. Avoid other virtual players
+and test outside a performance. A conflicting announcement withdraws the
+number. Beat monitoring continues when both numbers are occupied.
+No mixer, load, playback or tempo commands are sent.
 
 ## Run the passive monitor
 
@@ -80,12 +100,34 @@ installation below. HACS downloads only files published on GitHub.
 2. Add `https://github.com/hfanieng/ha-prodj-link` as an **Integration**.
 3. Download **Pro DJ Link** and restart Home Assistant.
 4. Open **Settings → Devices & services → Add integration** and select
-   **Pro DJ Link**. Confirm the network settings.
+   **Pro DJ Link**. Choose passive mode or enter the controller address.
 5. Check both entities under **Developer tools → States** while tracks play.
 
 For a manual test, copy `custom_components/prodj_link` into the
 `custom_components` directory of your Home Assistant configuration,
 restart Home Assistant and follow steps 4 and 5.
+
+## Local metadata check
+
+With Home Assistant Core installed in your Python environment, stop any other
+local listener first. Load a rekordbox track on each deck and replace the
+example address with the controller address. The probe uses the integration's
+receiver for up to 20 seconds and reports field presence and duration without
+printing track names.
+
+```sh
+python3 scripts/probe_metadata.py 192.0.2.10
+```
+
+## Credits
+
+- [flesniak/python-prodj-link](https://github.com/flesniak/python-prodj-link/tree/b08921e91a72f0f170916f425ad79e8ed4bd153b)
+  and its contributors provided a reference for virtual player announcements,
+  packet layouts and database queries ([Apache License 2.0](https://github.com/flesniak/python-prodj-link/blob/b08921e91a72f0f170916f425ad79e8ed4bd153b/LICENSE)).
+  This integration does not bundle or import the upstream implementation.
+- Deep Symmetry's DJ Link Ecosystem Analysis documents the
+  [virtual player](https://djl-analysis.deepsymmetry.org/djl-analysis/vcdj.html)
+  and [track metadata protocol](https://djl-analysis.deepsymmetry.org/djl-analysis/track_metadata.html).
 
 ## Contributing
 

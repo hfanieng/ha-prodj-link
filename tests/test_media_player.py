@@ -50,13 +50,14 @@ class PlayerTests(unittest.TestCase):
             ANNOUNCE_PORT, BEAT_PORT, Receiver,
         )
 
-        live = os.environ.get("PRODJ_LINK_LIVE") == "1"
+        host = os.environ.get("PRODJ_LINK_HOST")
+        live = bool(host) or os.environ.get("PRODJ_LINK_LIVE") == "1"
         listener = nullcontext() if live else patch(
             "custom_components.prodj_link.listen", return_value=nullcontext(Receiver())
         )
         with listener:
             result = await hass.config_entries.flow.async_init(
-                "prodj_link", context={"source": source}, data={}
+                "prodj_link", context={"source": source}, data={"host": host} if host else {}
             )
             await hass.async_block_till_done()
         entry = result["result"]
@@ -83,7 +84,19 @@ class PlayerTests(unittest.TestCase):
                 await asyncio.sleep(0.1)
             self.assertEqual(states(), expected)
 
-        if live:
+        if host:
+            fields = ("media_title", "media_artist", "media_album_name", "media_duration")
+            for _ in range(20):
+                await asyncio.sleep(1)
+                if all(all(hass.states.get(key).attributes.get(f) for f in fields) for key in ids):
+                    break
+            for key in ids:
+                state = hass.states.get(key)
+                attrs = state.attributes
+                print(key, state.state, {f: bool(attrs.get(f)) for f in fields},
+                      "seconds:", attrs.get("media_duration"), flush=True)
+                self.assertTrue(all(attrs.get(f) for f in fields))
+        elif live:
             for _ in range(12):
                 await asyncio.sleep(2)
                 print(receiver.announcements, receiver.beats, states(),
@@ -106,9 +119,22 @@ class PlayerTests(unittest.TestCase):
             await expect_states(["unknown", "unavailable"])
             self.assertNotIn("bpm", hass.states.get(ids[0]).attributes)
 
+            flow = hass.config_entries.flow
+            form = await flow.async_init(
+                "prodj_link", context={"source": "reconfigure", "entry_id": entry.entry_id}
+            )
+            self.assertEqual(form["step_id"], "reconfigure")
+            invalid = await flow.async_configure(form["flow_id"], {"host": "not-an-ip"})
+            self.assertEqual(invalid["errors"], {"host": "invalid_host"})
+            with patch("custom_components.prodj_link.listen", return_value=nullcontext(Receiver())):
+                done = await flow.async_configure(form["flow_id"], {"host": ""})
+                await hass.async_block_till_done()
+            self.assertEqual(done["reason"], "reconfigure_successful")
+            self.assertCountEqual(hass.states.async_entity_ids("media_player"), ids)
+
         self.assertTrue(await hass.config_entries.async_unload(entry.entry_id))
         await asyncio.sleep(0)
         if live:
-            for port in (ANNOUNCE_PORT, BEAT_PORT):
+            for port in ([ANNOUNCE_PORT, BEAT_PORT, 50002] if host else [ANNOUNCE_PORT, BEAT_PORT]):
                 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
                     probe.bind(("0.0.0.0", port))

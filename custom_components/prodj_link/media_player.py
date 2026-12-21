@@ -57,6 +57,7 @@ class ProDjDeck(MediaPlayerEntity):
         self._attr_unique_id = f"{entry_id}_deck_{number}"
         self._attr_name = f"Deck {number}"
         self._attr_extra_state_attributes = {}
+        self._metadata = None
 
     @callback
     def update_deck(self, deck: Deck | None) -> None:
@@ -71,8 +72,16 @@ class ProDjDeck(MediaPlayerEntity):
                 "beat_within_bar": beat.within_bar,
             }
         available = deck is not None
-        if available == self.available and attrs == self._attr_extra_state_attributes:
+        metadata = deck.metadata if deck else None
+        if (available == self.available and attrs == self._attr_extra_state_attributes
+                and metadata == self._metadata):
             return
+        self._metadata = metadata
+        track = metadata or {}
+        self._attr_media_title = track.get("title")
+        self._attr_media_artist = track.get("artist")
+        self._attr_media_album_name = track.get("album")
+        self._attr_media_duration = track.get("seconds")
         self._attr_available = available
         self._attr_state = MediaPlayerState.PLAYING if beat else None
         self._attr_extra_state_attributes = attrs
